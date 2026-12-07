@@ -1,4 +1,4 @@
-*.sh text eol=lf
-*.py text eol=lf
-*.yml text eol=lf
-*.json text eol=lf
+# Fins de ligne Linux pour tout le depot : les fichiers sont executes dans des conteneurs Linux
+* text=auto eol=lf
+*.png binary
+*.zip binary
