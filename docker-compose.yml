@@ -1,7 +1,8 @@
 # Plateforme decisionnelle "Consommation electrique des foyers" - architecture Lambda en medaillon
 #   Ingestion  : Postgres (SI du distributeur) --Debezium/Kafka Connect--> Kafka
-#   Speed      : spark-streaming (Kafka -> Bronze -> Great Expectations -> Silver -> indicateurs temps reel)
-#   Batch      : spark-batch, pilote par Airflow (historique -> Silver -> Gold, cube, MLlib, reconciliation)
+#   Speed      : moteur spark, pool "speed" (Kafka -> Bronze -> Great Expectations -> Silver -> temps reel)
+#   Batch      : moteur spark, pool "batch", jobs lances par Airflow via l'API interne (historique -> Silver
+#                -> Gold, cube, MLlib, reconciliation)
 #   Restitution: Superset (metier), Grafana (temps reel) ; MLflow (suivi des modeles)
 # Demarrage : voir README.md
 name: energie
@@ -116,28 +117,18 @@ services:
     restart: unless-stopped
     mem_limit: 256m
 
-  # ---------------- Chemin rapide (speed layer) ----------------
-  spark-streaming:
+  # ---------------- Moteur Spark partage : chemin rapide (continu) + jobs batch (lances par Airflow) ----------------
+  spark:
     image: energie-spark:1.0
-    container_name: energie-spark-streaming
-    command: ["spark-submit", "--driver-memory", "640m", "/opt/projet/jobs/speed_layer.py"]
+    container_name: energie-spark
+    command: ["spark-submit", "--driver-memory", "1g", "/opt/projet/jobs/moteur.py"]
     environment: *spark-env
     volumes: *spark-volumes
     depends_on:
       init: {condition: service_completed_successfully}
+    ports: ["4050:4040"]        # interface Spark (onglets Structured Streaming et pools FAIR)
     restart: unless-stopped
-    mem_limit: 1400m
-
-  # ---------------- Chemin batch : conteneur ou Airflow lance les jobs Spark ----------------
-  spark-batch:
-    image: energie-spark:1.0
-    container_name: energie-spark-batch
-    command: ["sleep", "infinity"]
-    environment: *spark-env
-    volumes: *spark-volumes
-    depends_on:
-      init: {condition: service_completed_successfully}
-    mem_limit: 1600m
+    mem_limit: 2g
 
   # ---------------- MLOps ----------------
   mlflow:
@@ -174,7 +165,6 @@ services:
     command: ["bash", "-c", "airflow db migrate && (airflow users create --username admin --password \"$$AIRFLOW_ADMIN_PASSWORD\" --firstname Admin --lastname Projet --role Admin --email admin@example.org || true) && (airflow scheduler &) && exec airflow webserver"]
     volumes:
       - ./airflow/dags:/opt/airflow/dags
-      - /var/run/docker.sock:/var/run/docker.sock   # pour lancer les jobs dans energie-spark-batch
     depends_on:
       postgres: {condition: service_healthy}
     ports: ["8080:8080"]
