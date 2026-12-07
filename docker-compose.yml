@@ -1,0 +1,218 @@
+# Plateforme decisionnelle "Consommation electrique des foyers" - architecture Lambda en medaillon
+#   Ingestion  : Postgres (SI du distributeur) --Debezium/Kafka Connect--> Kafka
+#   Speed      : spark-streaming (Kafka -> Bronze -> Great Expectations -> Silver -> indicateurs temps reel)
+#   Batch      : spark-batch, pilote par Airflow (historique -> Silver -> Gold, cube, MLlib, reconciliation)
+#   Restitution: Superset (metier), Grafana (temps reel) ; MLflow (suivi des modeles)
+# Demarrage : voir README.md
+name: energie
+
+x-spark-env: &spark-env
+  TZ: UTC
+  PYTHONWARNINGS: ignore
+  SPARK_ETL_PASSWORD: ${SPARK_ETL_PASSWORD}
+  LECTEUR_BI_PASSWORD: ${LECTEUR_BI_PASSWORD}
+  SI_APP_PASSWORD: ${SI_APP_PASSWORD}
+  DEBEZIUM_PASSWORD: ${DEBEZIUM_PASSWORD}
+  PSEUDO_SEL: ${PSEUDO_SEL}
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+  NB_FICHIERS: ${NB_FICHIERS}
+  JOURS_PAR_MINUTE: ${JOURS_PAR_MINUTE}
+  TAUX_ERREURS: ${TAUX_ERREURS}
+
+x-spark-volumes: &spark-volumes
+  - lake:/lake
+  - ./data:/data
+  - ./jobs:/opt/projet/jobs:ro
+  - ./simulateur:/opt/projet/simulateur:ro
+  - ./scripts:/opt/projet/scripts:ro
+  - ./superset:/opt/projet/superset:ro
+  - ./qualite:/opt/projet/qualite
+  - ./gouvernance:/opt/projet/gouvernance:ro
+  - ./connect:/opt/projet/connect:ro
+
+services:
+  # ---------------- Stockage operationnel + couche de service ----------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: energie-postgres
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=4",
+              "-c", "max_replication_slots=4", "-c", "shared_buffers=64MB", "-c", "max_connections=80"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      SI_APP_PASSWORD: ${SI_APP_PASSWORD}
+      DEBEZIUM_PASSWORD: ${DEBEZIUM_PASSWORD}
+      SPARK_ETL_PASSWORD: ${SPARK_ETL_PASSWORD}
+      LECTEUR_BI_PASSWORD: ${LECTEUR_BI_PASSWORD}
+      AIRFLOW_DB_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      MLFLOW_DB_PASSWORD: ${MLFLOW_DB_PASSWORD}
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5433:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      retries: 30
+    mem_limit: 256m
+
+  # ---------------- Ingestion en flux : Kafka (sans Zookeeper) + Debezium ----------------
+  kafka:
+    image: quay.io/debezium/kafka:2.7
+    container_name: energie-kafka
+    environment:
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+      NODE_ID: 1
+      NODE_ROLE: combined
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LOG_RETENTION_HOURS: 168        # 7 jours de journal conserves
+      HEAP_OPTS: "-Xms192m -Xmx192m"
+    volumes:
+      - kafkadata:/kafka/data
+    mem_limit: 512m
+
+  connect:
+    image: quay.io/debezium/connect:2.7
+    container_name: energie-connect
+    depends_on:
+      postgres: {condition: service_healthy}
+      kafka: {condition: service_started}
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: energie-connect
+      CONFIG_STORAGE_TOPIC: connect_configs
+      OFFSET_STORAGE_TOPIC: connect_offsets
+      STATUS_STORAGE_TOPIC: connect_statuses
+      HEAP_OPTS: "-Xms128m -Xmx384m"
+    ports: ["8084:8083"]
+    mem_limit: 700m
+
+  # ---------------- Initialisation (une fois) : donnees, SI, connecteur ----------------
+  init:
+    image: energie-spark:1.0
+    build: docker/spark
+    container_name: energie-init
+    command: ["python", "/opt/projet/scripts/initialiser.py"]
+    environment: *spark-env
+    volumes: *spark-volumes
+    depends_on:
+      postgres: {condition: service_healthy}
+      connect: {condition: service_started}
+    restart: "no"
+    mem_limit: 1400m
+
+  # ---------------- Source temps reel : simulateur du systeme de telereleve ----------------
+  simulateur:
+    image: energie-spark:1.0
+    container_name: energie-simulateur
+    command: ["python", "/opt/projet/simulateur/simulateur.py"]
+    environment: *spark-env
+    volumes: *spark-volumes
+    depends_on:
+      init: {condition: service_completed_successfully}
+    restart: unless-stopped
+    mem_limit: 256m
+
+  # ---------------- Chemin rapide (speed layer) ----------------
+  spark-streaming:
+    image: energie-spark:1.0
+    container_name: energie-spark-streaming
+    command: ["spark-submit", "--driver-memory", "640m", "/opt/projet/jobs/speed_layer.py"]
+    environment: *spark-env
+    volumes: *spark-volumes
+    depends_on:
+      init: {condition: service_completed_successfully}
+    restart: unless-stopped
+    mem_limit: 1400m
+
+  # ---------------- Chemin batch : conteneur ou Airflow lance les jobs Spark ----------------
+  spark-batch:
+    image: energie-spark:1.0
+    container_name: energie-spark-batch
+    command: ["sleep", "infinity"]
+    environment: *spark-env
+    volumes: *spark-volumes
+    depends_on:
+      init: {condition: service_completed_successfully}
+    mem_limit: 1600m
+
+  # ---------------- MLOps ----------------
+  mlflow:
+    image: energie-spark:1.0
+    container_name: energie-mlflow
+    user: root
+    environment:
+      CHOWN_EXTRA: /mlflow            # donne le dossier des artefacts a l'utilisateur jovyan
+      MLFLOW_DB_PASSWORD: ${MLFLOW_DB_PASSWORD}
+    command: ["bash", "-c", "mlflow server --backend-store-uri postgresql://mlflow:$${MLFLOW_DB_PASSWORD}@postgres:5432/mlflow --artifacts-destination /mlflow/artifacts --serve-artifacts --host 0.0.0.0 --port 5000 --workers 1 --allowed-hosts '*'"]
+    volumes:
+      - mlflow:/mlflow
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["5000:5000"]
+    mem_limit: 512m
+
+  airflow:
+    image: apache/airflow:2.10.5-python3.12
+    container_name: energie-airflow
+    user: "50000:0"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@postgres:5432/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__PARALLELISM: 2
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 1
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__WEBSERVER__WORKERS: 1
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${SUPERSET_SECRET_KEY}
+      AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: 30
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+      TZ: UTC
+    command: ["bash", "-c", "airflow db migrate && (airflow users create --username admin --password \"$$AIRFLOW_ADMIN_PASSWORD\" --firstname Admin --lastname Projet --role Admin --email admin@example.org || true) && (airflow scheduler &) && exec airflow webserver"]
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - /var/run/docker.sock:/var/run/docker.sock   # pour lancer les jobs dans energie-spark-batch
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["8080:8080"]
+    mem_limit: 1g
+
+  # ---------------- Restitution ----------------
+  superset:
+    image: energie-superset:1.0
+    build: docker/superset
+    container_name: energie-superset
+    environment:
+      SUPERSET_DB_PASSWORD: ${SUPERSET_DB_PASSWORD}
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+      SERVER_WORKER_AMOUNT: 1
+    command: ["bash", "-c", "superset db upgrade && (superset fab create-admin --username admin --firstname Admin --lastname Projet --email admin@example.org --password \"$$SUPERSET_ADMIN_PASSWORD\" || true) && superset init && exec /usr/bin/run-server.sh"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["8088:8088"]
+    mem_limit: 768m
+
+  grafana:
+    image: grafana/grafana-oss:11.6.0
+    container_name: energie-grafana
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_DEFAULT_LANGUAGE: fr-FR
+      LECTEUR_BI_PASSWORD: ${LECTEUR_BI_PASSWORD}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      postgres: {condition: service_healthy}
+    ports: ["3000:3000"]
+    mem_limit: 256m
+
+volumes:
+  pgdata:
+  kafkadata:
+  lake:
+  mlflow:

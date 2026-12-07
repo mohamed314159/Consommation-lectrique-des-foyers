@@ -1,0 +1,10 @@
+# Donnees (trop volumineuses pour Git : voir scripts/telecharger_donnees.py)
+data/
+# Secrets locaux (copie de .env.example)
+.env
+# Resultats generes
+qualite/gx/uncommitted/
+qualite/data_docs/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

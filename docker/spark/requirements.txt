@@ -1,0 +1,6 @@
+great-expectations==1.25.0
+mlflow==3.18.0
+psycopg2-binary==2.9.13
+Faker==40.69.0
+PyYAML>=6.0
+importlib-metadata>=1.0.0
