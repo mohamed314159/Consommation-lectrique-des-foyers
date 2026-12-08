@@ -33,8 +33,17 @@ def verifier_moteur():
         raise AirflowException(f"chemin rapide incomplet sur le moteur Spark (requetes actives : {actives})")
 
 
+def _job_en_cours(nom):
+    """Identifiant de l'execution du job `nom` deja en cours sur le moteur, sinon None."""
+    for job_id in _appel("GET", "/sante")["job_en_cours"]:
+        if _appel("GET", f"/jobs/{job_id}")["nom"] == nom:
+            return job_id
+    return None
+
+
 def executer_job(nom):
-    """Lance le job `nom` sur le moteur Spark et attend sa fin (un seul job batch a la fois : 409 = patienter)."""
+    """Lance le job `nom` sur le moteur Spark et attend sa fin (un seul job batch a la fois : 409 = patienter).
+    Si la tache est relancee alors que SON job tourne encore (coupure d'Airflow), elle le suit au lieu de le refaire."""
     while True:
         try:
             job_id = _appel("POST", f"/jobs/{nom}")["id"]
@@ -42,6 +51,10 @@ def executer_job(nom):
         except urllib.error.HTTPError as e:
             if e.code != 409:
                 raise
+            job_id = _job_en_cours(nom)
+            if job_id is not None:
+                print(f"le job {nom} tourne deja sur le moteur (execution {job_id}) : reprise du suivi")
+                break
             print("un autre job batch est en cours sur le moteur, nouvel essai dans 10 s")
             time.sleep(10)
     vus = 0
