@@ -1,0 +1,342 @@
+# Catalogue de metadonnees de la plateforme Energie
+# Description METIER des tables ; le job batch "catalogue" y ajoute les metadonnees TECHNIQUES lues dans Delta
+# (schema reel, nombre de lignes, taille, version) et publie le tout dans Postgres (schema gouvernance).
+# sensibilite : publique | interne | pseudonymisee | personnelle
+proprietaire: equipe data du projet (trinome)
+
+colonnes:            # dictionnaire commun : une colonne garde le meme sens dans toutes les tables
+  LCLid:            {description: "identifiant du compteur dans le SI (cle du foyer)", personnelle: true}
+  lclid:            {description: "identifiant du compteur dans le SI (cle du foyer)", personnelle: true}
+  stdorToU:         {description: "tarif brut : Std (prix fixe) ou ToU (prix variable selon l'heure)"}
+  tarif:            {description: "tarif du foyer : Std (prix fixe) ou ToU (prix variable selon l'heure)"}
+  DateTime:         {description: "debut de la demi-heure mesuree, texte brut du fichier"}
+  KWH:              {description: "kWh consommes dans la demi-heure, texte brut (peut valoir 'Null')"}
+  source_fichier:   {description: "nom du fichier CSV d'origine (tracabilite)"}
+  ingere_le:        {description: "date et heure d'arrivee dans le lakehouse"}
+  source:           {description: "origine de la ligne (fichier, flux CDC, API...)"}
+  cle:              {description: "cle du message Kafka (JSON de la cle primaire de la ligne du SI)", personnelle: true}
+  valeur:           {description: "message Debezium brut (JSON avant / apres modification)", personnelle: true}
+  topic:            {description: "topic Kafka d'origine"}
+  partition:        {description: "partition Kafka d'origine"}
+  offset:           {description: "position du message dans la partition Kafka"}
+  kafka_ts:         {description: "horodatage du message dans Kafka"}
+  heure:            {description: "debut de l'heure (UTC)"}
+  temperature:      {description: "temperature a 2 m a Londres (degres C)"}
+  creneau:          {description: "debut de la demi-heure mesuree (UTC)"}
+  jour:             {description: "date du creneau"}
+  mois:             {description: "mois du creneau (aaaa-mm), colonne de partition"}
+  kwh:              {description: "kWh consommes sur la periode de la ligne"}
+  foyer_pseudo:     {description: "pseudonyme du foyer : 'F' + SHA-256 sale de l'identifiant (irreversible sans le sel)", personnelle: true}
+  consentement_courbe: {description: "le foyer accepte l'analyse de sa courbe a la demi-heure (RGPD)"}
+  date_debut_contrat: {description: "date de debut du contrat"}
+  date_maj:         {description: "derniere modification de la fiche dans le SI"}
+  maj_cdc_le:       {description: "date de prise en compte de la modification par le CDC"}
+  kwh_jour:         {description: "kWh consommes dans la journee"}
+  nb_releves:       {description: "nombre de releves agreges"}
+  kwh_total:        {description: "kWh consommes par l'ensemble des foyers"}
+  nb_compteurs:     {description: "nombre de compteurs ayant transmis une mesure"}
+  kwh_par_foyer:    {description: "kWh moyens consommes par un foyer"}
+  batch_id:         {description: "numero du micro-batch Spark Structured Streaming"}
+  motifs:           {description: "regles de qualite non respectees (separees par des virgules)"}
+  lot:              {description: "identifiant du lot de traitement"}
+  demande_le:       {description: "date du retrait de consentement"}
+  statut:           {description: "a_traiter puis traite"}
+  cle_watermark:    {description: "nom du watermark"}
+  valeur_watermark: {description: "valeur du watermark"}
+  maj_le:           {description: "date de mise a jour"}
+  heure_complete:   {description: "vrai si les deux demi-heures de l'heure sont connues"}
+  segment_id:       {description: "numero du segment KMeans"}
+  segment_nom:      {description: "nom du segment (d'apres l'heure du pic de consommation)"}
+  conso_moy_jour_kwh: {description: "consommation moyenne d'une journee (kWh)"}
+  part_pointe:      {description: "part de la consommation journaliere entre 17 h et 21 h"}
+  part_moyenne:     {description: "part moyenne de la consommation journaliere a cette heure"}
+  type_jour:        {description: "semaine ou week-end"}
+  creneau_jour:     {description: "numero de la demi-heure dans la journee (0 a 47)"}
+  kwh_moyen:        {description: "kWh moyens habituels"}
+  kwh_ecart_type:   {description: "ecart-type habituel (kWh)"}
+  nb_mesures:       {description: "nombre de mesures utilisees"}
+  kwh_prevu:        {description: "kWh prevus par le modele"}
+  kwh_attendu:      {description: "kWh habituels pour ce foyer a ce creneau"}
+  ecart_sigma:      {description: "ecart a l'habitude, en nombre d'ecarts-types"}
+  horizon_h:        {description: "nombre d'heures entre la derniere mesure et l'heure prevue"}
+  modele:           {description: "nom et version du modele MLflow utilise"}
+  genere_le:        {description: "date de calcul de la prevision"}
+  niveau:           {description: "niveau d'agregation du cube (grouping_id : 0 = detail, 31 = total general)"}
+  jour_semaine:     {description: "jour de la semaine (1 = lundi)"}
+  heure_jour:       {description: "heure de la journee (0 a 23)"}
+  mois_annee:       {description: "mois de l'annee (1 a 12)"}
+  weekend:          {description: "1 le samedi et le dimanche"}
+  ferie:            {description: "1 les jours feries anglais"}
+  tarif_tou:        {description: "1 si tarif ToU"}
+  lag_7j:           {description: "kWh de la meme heure 7 jours avant"}
+  lag_14j:          {description: "kWh de la meme heure 14 jours avant"}
+  moy_4sem:         {description: "moyenne des kWh de la meme heure sur les 4 semaines precedentes"}
+  recu_le:          {description: "date d'insertion du releve dans le SI (pour mesurer la latence)"}
+  traite_le:        {description: "date de traitement par le micro-batch"}
+  execute_le:       {description: "date d'execution de la reconciliation"}
+  watermark:        {description: "derniere demi-heure couverte par la couche batch"}
+  nb_creneaux_compares: {description: "demi-heures couvertes par les deux couches et comparees"}
+  debut:            {description: "debut de la periode comparee"}
+  fin:              {description: "fin de la periode comparee"}
+  kwh_batch:        {description: "kWh calcules par la couche batch sur la periode comparee"}
+  kwh_temps_reel:   {description: "kWh calcules par la couche temps reel sur la periode comparee"}
+  ecart_moyen_pct:  {description: "ecart moyen entre les deux couches, en % de la valeur batch"}
+  ecart_max_pct:    {description: "ecart maximal entre les deux couches, en % de la valeur batch"}
+  releves_en_trop_temps_reel: {description: "releves comptes par le temps reel moins releves du batch (negatif : releves manques)"}
+  segment:          {description: "segment de consommation du foyer ('Non segmente' si moins de 60 jours de mesures)"}
+  kwh_moyen_foyer_heure: {description: "kWh consommes en moyenne par un foyer en une heure"}
+  kwh_prevu_foyers: {description: "somme des kWh prevus pour les foyers consentants"}
+  nb_foyers_prevus: {description: "nombre de foyers consentants prevus"}
+  nb_compteurs_reseau: {description: "nombre total de compteurs actifs du reseau (base de l'extrapolation)"}
+  kwh_prevu_reseau: {description: "charge prevue du reseau : foyers prevus extrapoles a tous les compteurs"}
+
+motifs_colonnes:     # colonnes en serie, decrites par une expression reguliere
+  - {motif: "^h[0-9]{2}$", description: "part de la consommation journaliere a cette heure (h00 = minuit a 1 h)"}
+
+tables:
+  # ---------------------------------------------------------------- BRONZE : donnees brutes, telles que recues
+  - nom: bronze.releves_fichiers
+    chemin: /lake/bronze/releves_fichiers
+    couche: bronze
+    description: "Releves a la demi-heure de l'export historique du SI (fichiers CSV, avant 2014), sans transformation"
+    source: "fichiers CSV deposes dans /data/landing/historique (London Smart Meters, London Datastore)"
+    mise_a_jour: "quotidienne, job bronze_fichiers (Spark Structured Streaming en mode availableNow)"
+    sensibilite: personnelle
+    retention: "illimitee ; lignes d'un foyer effacees a son retrait de consentement"
+  - nom: bronze.releves_flux
+    chemin: /lake/bronze/releves_flux
+    couche: bronze
+    description: "Messages CDC Debezium des nouveaux releves (table releves du SI), tels que lus dans Kafka"
+    source: "Kafka, topic si.public.releves"
+    mise_a_jour: "continue, chemin rapide (micro-batch toutes les 15 s)"
+    sensibilite: personnelle
+    retention: "illimitee ; lignes d'un foyer effacees a son retrait de consentement"
+  - nom: bronze.foyers_cdc
+    chemin: /lake/bronze/foyers_cdc
+    couche: bronze
+    description: "Messages CDC des fiches clients (avant / apres chaque modification)"
+    source: "Kafka, topic si.public.foyers"
+    mise_a_jour: "continue, chemin rapide (micro-batch toutes les 10 s)"
+    sensibilite: personnelle
+    retention: "30 jours (minimisation : contient nom, adresse, email, telephone)"
+  - nom: bronze.meteo
+    chemin: /lake/bronze/meteo
+    couche: bronze
+    description: "Temperature horaire a Londres, reponse brute de l'API"
+    source: "API Open-Meteo (archive historique)"
+    mise_a_jour: "au premier lancement"
+    sensibilite: publique
+    retention: illimitee
+  # ---------------------------------------------------------------- SILVER : donnees nettoyees, validees, pseudonymisees
+  - nom: silver.releves
+    chemin: /lake/silver/releves
+    couche: silver
+    description: "Releves a la demi-heure valides et dedoublonnes des foyers CONSENTANTS (detail individuel)"
+    source: "bronze.releves_fichiers + bronze.releves_flux, apres Great Expectations"
+    mise_a_jour: "quotidienne, job silver_releves (incremental par watermark)"
+    sensibilite: pseudonymisee
+    retention: "illimitee ; effacement au retrait de consentement"
+  - nom: silver.releves_flux
+    chemin: /lake/silver/releves_flux
+    couche: silver
+    description: "Meme contenu que silver.releves, ecrit en continu par le chemin rapide"
+    source: bronze.releves_flux
+    mise_a_jour: continue
+    sensibilite: pseudonymisee
+    retention: "effacement au retrait de consentement"
+  - nom: silver.conso_journaliere
+    chemin: /lake/silver/conso_journaliere
+    couche: silver
+    description: "Total par jour des foyers NON consentants (la courbe fine n'est pas conservee)"
+    source: "silver_releves (batch) ; foyers ayant retire leur consentement (job rgpd_effacement)"
+    mise_a_jour: quotidienne
+    sensibilite: pseudonymisee
+    retention: "duree du contrat (facturation)"
+  - nom: silver.agregat_reseau
+    chemin: /lake/silver/agregat_reseau
+    couche: silver
+    description: "Charge du reseau par demi-heure : somme anonyme de TOUS les foyers"
+    source: silver_releves (batch)
+    mise_a_jour: quotidienne
+    sensibilite: interne
+    retention: illimitee
+  - nom: silver.agregat_reseau_flux
+    chemin: /lake/silver/agregat_reseau_flux
+    couche: silver
+    description: "Increments de charge du reseau calcules par chaque micro-batch du chemin rapide"
+    source: bronze.releves_flux
+    mise_a_jour: continue
+    sensibilite: interne
+    retention: "7 jours avant le watermark batch (purge par le job reconciliation)"
+  - nom: silver.foyers
+    chemin: /lake/silver/foyers
+    couche: silver
+    description: "Referentiel des foyers SANS identite (pseudonyme, tarif, consentement, contrat)"
+    source: bronze.foyers_cdc
+    mise_a_jour: "continue (MERGE a chaque modification CDC)"
+    sensibilite: pseudonymisee
+    retention: "duree du contrat"
+  - nom: silver.quarantaine
+    chemin: /lake/silver/quarantaine
+    couche: silver
+    description: "Lignes rejetees par les regles de qualite, avec le motif du rejet"
+    source: "silver_releves (batch) et chemin rapide"
+    mise_a_jour: "quotidienne et continue"
+    sensibilite: personnelle
+    retention: "effacement au retrait de consentement"
+  - nom: silver.demandes_effacement
+    chemin: /lake/silver/demandes_effacement
+    couche: silver
+    description: "Retraits de consentement detectes par le CDC, en attente puis traites"
+    source: "bronze.foyers_cdc (consentement_courbe passe de vrai a faux)"
+    mise_a_jour: continue
+    sensibilite: pseudonymisee
+    retention: "illimitee (preuve du traitement de la demande)"
+  - nom: silver.meteo_horaire
+    chemin: /lake/silver/meteo_horaire
+    couche: silver
+    description: "Temperature horaire a Londres, typee et controlee (-30 a 45 degres)"
+    source: bronze.meteo
+    mise_a_jour: "au premier lancement"
+    sensibilite: publique
+    retention: illimitee
+  # ---------------------------------------------------------------- GOLD : donnees pretes pour l'analyse et le ML
+  - nom: gold.conso_horaire
+    chemin: /lake/gold/conso_horaire
+    couche: gold
+    description: "Vue batch : charge du reseau par heure complete"
+    source: silver.agregat_reseau
+    mise_a_jour: "quotidienne, job gold_conso"
+    sensibilite: interne
+    retention: illimitee
+  - nom: gold.vue_conso_horaire
+    chemin: /lake/gold/vue_conso_horaire
+    couche: gold
+    description: "Vue de service Lambda : batch jusqu'au watermark, temps reel au-dela"
+    source: "gold.conso_horaire + silver.agregat_reseau_flux"
+    mise_a_jour: "quotidienne, job reconciliation"
+    sensibilite: interne
+    retention: illimitee
+  - nom: gold.journal_reconciliation
+    chemin: /lake/gold/journal_reconciliation
+    couche: gold
+    description: "Ecart entre couche batch et couche temps reel a chaque reconciliation"
+    source: "silver.agregat_reseau + silver.agregat_reseau_flux"
+    mise_a_jour: quotidienne
+    sensibilite: interne
+    retention: illimitee
+  - nom: gold.cube_conso
+    chemin: /lake/gold/cube_conso
+    couche: gold
+    description: "Cube Spark SQL : kWh par mois x jour x heure x tarif x segment, avec tous les sous-totaux"
+    source: "silver.releves + gold.segments_foyers (jobs/sql/cube_conso.sql)"
+    mise_a_jour: "quotidienne, job cube"
+    sensibilite: interne
+    retention: illimitee
+  - nom: gold.profil_foyer
+    chemin: /lake/gold/profil_foyer
+    couche: gold
+    description: "Consommation habituelle de chaque foyer consentant par demi-heure (seuil des alertes)"
+    source: silver.releves
+    mise_a_jour: "quotidienne, job gold_conso"
+    sensibilite: pseudonymisee
+    retention: "recalcule chaque nuit ; effacement au retrait de consentement"
+  - nom: gold.segments_foyers
+    chemin: /lake/gold/segments_foyers
+    couche: gold
+    description: "Segment KMeans de chaque foyer consentant et sa journee type"
+    source: "silver.releves (modele MLflow segmentation_foyers)"
+    mise_a_jour: "quotidienne, job segmentation"
+    sensibilite: pseudonymisee
+    retention: "recalcule chaque nuit ; effacement au retrait de consentement"
+  - nom: gold.profils_segments
+    chemin: /lake/gold/profils_segments
+    couche: gold
+    description: "Journee type moyenne de chaque segment (24 heures)"
+    source: gold.segments_foyers
+    mise_a_jour: quotidienne
+    sensibilite: interne
+    retention: illimitee
+  - nom: gold.features_prevision
+    chemin: /lake/gold/features_prevision
+    couche: gold
+    description: "Variables explicatives de la prevision horaire, par foyer consentant (derniere annee)"
+    source: "silver.releves + silver.meteo_horaire"
+    mise_a_jour: "quotidienne, job features"
+    sensibilite: pseudonymisee
+    retention: "derniere annee ; effacement au retrait de consentement"
+  - nom: gold.previsions
+    chemin: /lake/gold/previsions
+    couche: gold
+    description: "kWh prevus par foyer consentant pour les 168 prochaines heures"
+    source: "gold.features_prevision + modele MLflow prevision_charge_horaire@champion"
+    mise_a_jour: "quotidienne, job prevision"
+    sensibilite: pseudonymisee
+    retention: "derniere prevision seulement"
+  - nom: gold.previsions_reseau
+    chemin: /lake/gold/previsions_reseau
+    couche: gold
+    description: "Charge prevue du reseau par heure (foyers prevus extrapoles au nombre de compteurs)"
+    source: gold.previsions
+    mise_a_jour: "quotidienne, job prevision"
+    sensibilite: interne
+    retention: "derniere prevision seulement"
+  - nom: gold.alertes
+    chemin: /lake/gold/alertes
+    couche: gold
+    description: "Consommations anormales detectees en temps reel (au-dela de 4 ecarts-types de l'habitude)"
+    source: "silver.releves_flux + gold.profil_foyer"
+    mise_a_jour: continue
+    sensibilite: pseudonymisee
+    retention: "effacement au retrait de consentement"
+  - nom: meta.watermarks
+    chemin: /lake/meta/watermarks
+    couche: meta
+    description: "Ou en est chaque traitement incremental (watermarks)"
+    source: jobs batch
+    mise_a_jour: "a chaque job"
+    sensibilite: interne
+    retention: illimitee
+
+# lignage : d'ou vient chaque donnee, jusqu'aux tableaux de bord
+lignage:
+  - {source: "postgres si_energie.releves", cible: "kafka si.public.releves", traitement: "Debezium (CDC, slot debezium_energie)"}
+  - {source: "postgres si_energie.foyers", cible: "kafka si.public.foyers", traitement: "Debezium (CDC)"}
+  - {source: "kafka si.public.releves", cible: bronze.releves_flux, traitement: "chemin rapide (Structured Streaming)"}
+  - {source: "kafka si.public.foyers", cible: bronze.foyers_cdc, traitement: "chemin rapide (Structured Streaming)"}
+  - {source: "fichiers CSV /data/landing/historique", cible: bronze.releves_fichiers, traitement: "job bronze_fichiers"}
+  - {source: "API Open-Meteo", cible: bronze.meteo, traitement: "job meteo"}
+  - {source: bronze.meteo, cible: silver.meteo_horaire, traitement: "job meteo"}
+  - {source: bronze.foyers_cdc, cible: silver.foyers, traitement: "chemin rapide (MERGE)"}
+  - {source: bronze.foyers_cdc, cible: silver.demandes_effacement, traitement: "chemin rapide (retrait de consentement)"}
+  - {source: bronze.releves_fichiers, cible: silver.releves, traitement: "job silver_releves (Great Expectations)"}
+  - {source: bronze.releves_flux, cible: silver.releves, traitement: "job silver_releves (Great Expectations)"}
+  - {source: bronze.releves_fichiers, cible: silver.quarantaine, traitement: "job silver_releves"}
+  - {source: bronze.releves_flux, cible: silver.releves_flux, traitement: "chemin rapide"}
+  - {source: bronze.releves_flux, cible: silver.agregat_reseau_flux, traitement: "chemin rapide"}
+  - {source: bronze.releves_fichiers, cible: silver.agregat_reseau, traitement: "job silver_releves"}
+  - {source: bronze.releves_fichiers, cible: silver.conso_journaliere, traitement: "job silver_releves"}
+  - {source: silver.agregat_reseau, cible: gold.conso_horaire, traitement: "job gold_conso"}
+  - {source: silver.releves, cible: gold.profil_foyer, traitement: "job gold_conso"}
+  - {source: silver.releves, cible: gold.segments_foyers, traitement: "job segmentation (KMeans, MLflow)"}
+  - {source: gold.segments_foyers, cible: gold.profils_segments, traitement: "job segmentation"}
+  - {source: silver.releves, cible: gold.cube_conso, traitement: "job cube (Spark SQL GROUP BY CUBE)"}
+  - {source: gold.segments_foyers, cible: gold.cube_conso, traitement: "job cube"}
+  - {source: silver.releves, cible: gold.features_prevision, traitement: "job features"}
+  - {source: silver.meteo_horaire, cible: gold.features_prevision, traitement: "job features"}
+  - {source: gold.features_prevision, cible: "mlflow prevision_charge_horaire", traitement: "job entrainement (GBT)"}
+  - {source: "mlflow prevision_charge_horaire", cible: gold.previsions, traitement: "job prevision"}
+  - {source: gold.previsions, cible: gold.previsions_reseau, traitement: "job prevision"}
+  - {source: gold.conso_horaire, cible: gold.vue_conso_horaire, traitement: "job reconciliation"}
+  - {source: silver.agregat_reseau_flux, cible: gold.vue_conso_horaire, traitement: "job reconciliation"}
+  - {source: gold.profil_foyer, cible: gold.alertes, traitement: "chemin rapide (alertes)"}
+  - {source: gold.conso_horaire, cible: serving.conso_horaire_batch, traitement: "job publication"}
+  - {source: gold.cube_conso, cible: serving.cube_conso, traitement: "job publication"}
+  - {source: gold.segments_foyers, cible: serving.segments, traitement: "job publication (agrege)"}
+  - {source: gold.previsions_reseau, cible: serving.previsions_reseau, traitement: "job publication"}
+  - {source: "silver.releves_flux", cible: monitoring.conso_temps_reel, traitement: "chemin rapide (upsert Postgres)"}
+  - {source: serving.conso_horaire_batch, cible: serving.v_conso_lambda, traitement: "vue Postgres (fusion a la lecture)"}
+  - {source: monitoring.conso_temps_reel, cible: serving.v_conso_lambda, traitement: "vue Postgres (fusion a la lecture)"}
+  - {source: serving.v_conso_lambda, cible: "Grafana supervision temps reel", traitement: "requete SQL (lecteur_bi)"}
+  - {source: serving.v_reel_vs_prevu, cible: "Grafana supervision temps reel", traitement: "requete SQL (lecteur_bi)"}
+  - {source: serving.cube_conso, cible: "Superset tableau de bord metier", traitement: "dataset Superset (lecteur_bi)"}
