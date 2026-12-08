@@ -191,6 +191,11 @@ def valider_great_expectations(df, nom_lot, source, run_id=None):
     """
     import great_expectations as gx
     contexte = gx.get_context(mode="ephemeral")
+    try:  # pas de barres de progression dans les journaux des jobs
+        from great_expectations.data_context.types.base import ProgressBarsConfig
+        contexte.variables.progress_bars = ProgressBarsConfig(globally=False)
+    except Exception:  # noqa: BLE001
+        pass
     ds = contexte.data_sources.add_spark(name="spark")
     actif = ds.add_dataframe_asset(name=nom_lot)
     lot = actif.add_batch_definition_whole_dataframe("lot")
