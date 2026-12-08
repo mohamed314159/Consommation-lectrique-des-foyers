@@ -74,6 +74,9 @@ def spark_session(nom, memoire_driver="1g", partitions=16, **options):
         .config("spark.sql.session.timeZone", "UTC")
         .config("spark.sql.shuffle.partitions", str(partitions))
         .config("spark.sql.adaptive.enabled", "true")
+        # Donnees reelles imparfaites ("Null" en texte...) : une conversion impossible donne NULL (envoye en
+        # quarantaine par les regles de qualite) au lieu d'arreter le job (mode ANSI, actif par defaut en Spark 4)
+        .config("spark.sql.ansi.enabled", "false")
         # Effacement RGPD : autorise VACUUM immediat (sinon 7 jours de retention imposes)
         .config("spark.databricks.delta.retentionDurationCheck.enabled", "false")
         .config("spark.ui.showConsoleProgress", "false")
