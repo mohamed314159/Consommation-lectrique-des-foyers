@@ -116,7 +116,7 @@ def traiter_releves(lot, batch_id):
                          .where(F.col("jour").between(bornes[0], bornes[1])).select("foyer_pseudo", "creneau"))
             detail = detail.join(existants, ["foyer_pseudo", "creneau"], "left_anti")
     detail = detail.persist()
-    ajouter_delta(detail, commun.SILVER_RELEVES_FLUX, "silver_releves_flux", batch_id, partition="jour")
+    detail.count()          # materialise le cache AVANT toute ecriture (l'anti-jointure depend de la table cible)
 
     # --- charge du reseau (anonyme) : nouvelles mesures consentantes + mesures non consentantes
     sans_consent = valides.where(~F.col("consent")).drop("consent")
@@ -124,6 +124,9 @@ def traiter_releves(lot, batch_id):
     increments = (detail.select("creneau", "kwh").unionByName(sans_consent.select("creneau", "kwh"))
                   .groupBy("creneau").agg(F.sum("kwh").alias("kwh"), F.count("*").alias("nb_compteurs"))
                   .withColumn("lot", F.lit(batch_id)).withColumn("traite_le", F.current_timestamp()))
+    # Ordre des ecritures : increments PUIS detail. Si Spark rejoue le lot apres une panne entre les deux, l'ecriture
+    # des increments deja faite est ignoree (meme txnVersion) et le detail, pas encore ecrit, est recalcule a
+    # l'identique. Dans l'ordre inverse, l'anti-jointure retirerait les lignes du lot : increments perdus.
     ajouter_delta(increments, commun.SILVER_AGREGAT_FLUX, "silver_agregat_flux", batch_id)
 
     # --- alertes de surconsommation (profil habituel calcule par le batch)
@@ -141,6 +144,7 @@ def traiter_releves(lot, batch_id):
         if alertes:
             ajouter_delta(cand.withColumn("detectee_le", F.current_timestamp()), commun.GOLD_ALERTES,
                           "gold_alertes", batch_id)
+    ajouter_delta(detail, commun.SILVER_RELEVES_FLUX, "silver_releves_flux", batch_id, partition="jour")
 
     # --- Postgres : indicateurs temps reel pour Grafana
     creneaux = [r["creneau"] for r in increments.select("creneau").distinct().collect()]
