@@ -80,6 +80,10 @@ def spark_session(nom, memoire_driver="1g", partitions=16, **options):
         # Effacement RGPD : autorise VACUUM immediat (sinon 7 jours de retention imposes)
         .config("spark.databricks.delta.retentionDurationCheck.enabled", "false")
         .config("spark.ui.showConsoleProgress", "false")
+        # Memoire limitee (1 Go de tas partage entre streaming et batch) : les ecrivains Parquet gardent chacun un
+        # "row group" en memoire avant de l'ecrire. 32 Mo au lieu de 128 Mo, et 30 % du tas au plus pour l'ensemble.
+        .config("spark.hadoop.parquet.block.size", str(32 * 1024 * 1024))
+        .config("spark.hadoop.parquet.memory.pool.ratio", "0.3")
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("WARN")
