@@ -49,7 +49,8 @@ GOLD_PROFIL = f"{LAKE}/gold/profil_foyer"
 GOLD_SEGMENTS = f"{LAKE}/gold/segments_foyers"
 GOLD_PROFILS_SEGMENTS = f"{LAKE}/gold/profils_segments"
 GOLD_FEATURES = f"{LAKE}/gold/features_prevision"
-GOLD_PREVISIONS = f"{LAKE}/gold/previsions"
+GOLD_PREVISIONS = f"{LAKE}/gold/previsions"                 # par foyer consentant et par heure
+GOLD_PREVISIONS_RESEAU = f"{LAKE}/gold/previsions_reseau"   # charge prevue du reseau par heure
 GOLD_ALERTES = f"{LAKE}/gold/alertes"
 
 META_WATERMARKS = f"{LAKE}/meta/watermarks"
