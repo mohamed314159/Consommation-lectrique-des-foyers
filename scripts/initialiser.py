@@ -22,19 +22,42 @@ NB_FICHIERS = int(os.environ.get("NB_FICHIERS", "30"))
 
 
 # ---------------------------------------------------------------- 1. extraction
+def tarif_du_fichier(z, nom):
+    """Tarif du premier foyer d'un CSV (lit seulement l'en-tete et la premiere ligne)."""
+    with z.open(nom) as f:
+        f.readline()
+        return f.readline().decode("utf-8").split(",")[1].strip()
+
+
 def extraire_csv():
+    """Echantillon STRATIFIE par tarif : le jeu London range tous les foyers Std (fichiers 0 a 134) avant les
+    foyers ToU du test de tarif dynamique (135 a 167) ; prendre les N premiers fichiers ne donnerait que du Std.
+    Chaque tarif garde sa part du jeu complet (~80 % / 20 %) ; dans chaque groupe on prend les premiers fichiers
+    (identifiants proches, donc foyers recrutes a la meme periode)."""
     os.makedirs(commun.RAW_CSV, exist_ok=True)
     if not os.path.exists(commun.RAW_ZIP):
         raise SystemExit(f"ZIP introuvable : {commun.RAW_ZIP} (voir scripts/telecharger_donnees.py)")
     with zipfile.ZipFile(commun.RAW_ZIP) as z:
-        noms = sorted((n for n in z.namelist() if n.endswith(".csv")),
-                      key=lambda n: int(n.rsplit("_", 1)[1].split(".")[0]))[:NB_FICHIERS]
+        tous = sorted((n for n in z.namelist() if n.endswith(".csv")),
+                      key=lambda n: int(n.rsplit("_", 1)[1].split(".")[0]))
+        par_tarif = {}
+        for n in tous:
+            par_tarif.setdefault(tarif_du_fichier(z, n), []).append(n)
+        noms, repartition = [], []
+        for tarif, liste in sorted(par_tarif.items()):
+            part = liste[:max(1, round(NB_FICHIERS * len(liste) / len(tous)))]
+            noms += part
+            repartition.append(f"{len(part)} {tarif} (sur {len(liste)})")
         for n in noms:
             cible = os.path.join(commun.RAW_CSV, os.path.basename(n))
             if not os.path.exists(cible):
                 with z.open(n) as src, open(cible, "wb") as dst:
                     dst.write(src.read())
-    log(f"{len(noms)} fichiers CSV extraits dans {commun.RAW_CSV}")
+    gardes = {os.path.basename(n) for n in noms}
+    for ancien in os.listdir(commun.RAW_CSV):           # CSV d'un echantillon precedent
+        if ancien.endswith(".csv") and ancien not in gardes:
+            os.remove(os.path.join(commun.RAW_CSV, ancien))
+    log(f"{len(noms)} fichiers CSV extraits dans {commun.RAW_CSV} : {', '.join(repartition)}")
     return [os.path.join(commun.RAW_CSV, os.path.basename(n)) for n in noms]
 
 
