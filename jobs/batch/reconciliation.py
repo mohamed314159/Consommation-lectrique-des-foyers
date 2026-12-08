@@ -48,8 +48,9 @@ def run(spark):
                     F.sum(F.col("nb_tr") - F.col("nb_batch")).alias("releves_en_trop")).first()
     ligne = {"execute_le": datetime.now(timezone.utc).replace(tzinfo=None), "watermark": watermark,
              "nb_creneaux_compares": s["n"], "debut": s["debut"], "fin": s["fin"],
-             "kwh_batch": float(s["kb"] or 0), "kwh_temps_reel": float(s["kt"] or 0),
-             "ecart_moyen_pct": float((s["ecart_moy"] or 0) * 100), "ecart_max_pct": float((s["ecart_max"] or 0) * 100),
+             "kwh_batch": round(float(s["kb"] or 0), 1), "kwh_temps_reel": round(float(s["kt"] or 0), 1),
+             "ecart_moyen_pct": round(float((s["ecart_moy"] or 0) * 100), 2),
+             "ecart_max_pct": round(float((s["ecart_max"] or 0) * 100), 2),
              "releves_en_trop_temps_reel": int(s["releves_en_trop"] or 0)}
     journal = spark.createDataFrame([ligne], "execute_le timestamp, watermark timestamp, nb_creneaux_compares long, "
                                              "debut timestamp, fin timestamp, kwh_batch double, kwh_temps_reel double, "
