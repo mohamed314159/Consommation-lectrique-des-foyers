@@ -136,10 +136,12 @@ services:
     ports: ["4050:4040"]        # interface Spark (onglets Structured Streaming et pools FAIR)
     restart: unless-stopped
     healthcheck:                # l'API du moteur repond : streaming lance, jobs batch acceptes
-      test: ["CMD", "curl", "-sf", "-m", "10", "http://localhost:8765/sante"]
+      # pendant un job batch lourd, la JVM peut mettre plus de 10 s a repondre : on ne declare le moteur
+      # malade qu'apres ~5 min sans reponse (sinon "docker compose up" refuse de demarrer Airflow)
+      test: ["CMD", "curl", "-sf", "-m", "20", "http://localhost:8765/sante"]
       interval: 30s
-      timeout: 15s
-      retries: 3
+      timeout: 25s
+      retries: 10
       start_period: 120s
     mem_limit: 2304m
 

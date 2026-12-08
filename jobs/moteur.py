@@ -63,7 +63,10 @@ class Api(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(donnees)))
         self.end_headers()
-        self.wfile.write(donnees)
+        try:
+            self.wfile.write(donnees)
+        except (BrokenPipeError, ConnectionResetError):
+            pass   # client parti avant la reponse (healthcheck expire pendant un job lourd) : rien a faire
 
     def do_POST(self):  # noqa: N802
         nom = self.path.rstrip("/").split("/")[-1]
