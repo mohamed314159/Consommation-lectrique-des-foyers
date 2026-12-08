@@ -283,6 +283,17 @@ def enregistrer_qualite(source, run_id, succes, lignes):
                          l["nb_lignes"], l["nb_non_conformes"], l["pct_non_conformes"]))
 
 
+def enregistrer_metrique_modele(modele, version, champion, metriques):
+    """Historique des entrainements (copie de MLflow lisible par Grafana / Superset)."""
+    with pg_entrepot() as cx, cx.cursor() as cur:
+        cur.execute("""CREATE TABLE IF NOT EXISTS gouvernance.modeles_historique (
+            modele text, version text, entraine_le timestamptz DEFAULT now(), champion boolean,
+            metrique text, valeur double precision)""")
+        for nom, valeur in metriques.items():
+            cur.execute("""INSERT INTO gouvernance.modeles_historique (modele, version, champion, metrique, valeur)
+                VALUES (%s,%s,%s,%s,%s)""", (modele, str(version), champion, nom, float(valeur)))
+
+
 def ecrire_pg(df, table, mode="overwrite"):
     """Publie un DataFrame Spark dans Postgres (truncate : garde la table et ses droits)."""
     (df.write.mode(mode).option("truncate", "true")
