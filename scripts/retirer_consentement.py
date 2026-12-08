@@ -1,8 +1,8 @@
 """Demo RGPD : retire le consentement d'un foyer dans le SI (l'evenement part en CDC via Debezium).
 
 Usage (depuis le dossier du projet) :
-    docker exec energie-spark-batch python /opt/projet/scripts/retirer_consentement.py            # foyer au hasard
-    docker exec energie-spark-batch python /opt/projet/scripts/retirer_consentement.py MAC000123  # foyer choisi
+    docker exec energie-spark python /opt/projet/scripts/retirer_consentement.py            # foyer au hasard
+    docker exec energie-spark python /opt/projet/scripts/retirer_consentement.py MAC000123  # foyer choisi
 """
 import sys
 
