@@ -90,6 +90,22 @@ def spark_session(nom, memoire_driver="1g", partitions=16, **options):
     return spark
 
 
+def reessayer(operation, essais=6, pause_s=5):
+    """Rejoue une operation Delta en conflit avec une ecriture concurrente.
+
+    Delta utilise un controle de concurrence optimiste : un MERGE ou un DELETE du batch sur une table ou le
+    chemin rapide ajoute des lignes au meme moment peut etre refuse (ConcurrentAppendException). On rejoue.
+    """
+    for i in range(1, essais + 1):
+        try:
+            return operation()
+        except Exception as e:  # noqa: BLE001
+            if "concurrent" not in (type(e).__name__ + str(e)[:500]).lower() or i == essais:
+                raise
+            log(f"  conflit avec une ecriture concurrente du chemin rapide, nouvel essai ({i}/{essais - 1})")
+            time.sleep(pause_s)
+
+
 def table_existe(spark, chemin):
     from delta.tables import DeltaTable
     return DeltaTable.isDeltaTable(spark, chemin)

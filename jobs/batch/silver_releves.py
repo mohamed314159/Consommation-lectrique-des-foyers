@@ -54,6 +54,23 @@ def ecrire(df, chemin, premier, j1, j2, partition="mois"):
         w.option("replaceWhere", f"jour >= '{j1}' AND jour <= '{j2}'").save(chemin)
 
 
+def ajouter_quarantaine(spark, quarantaine):
+    """MERGE : n'ajoute que les lignes pas encore en quarantaine (un lot retraite ne cree pas de doublons)."""
+    q = quarantaine.dropDuplicates(["source", "lclid", "creneau", "kwh"])
+    if not commun.table_existe(spark, commun.SILVER_QUARANTAINE):
+        q.write.format("delta").mode("append").save(commun.SILVER_QUARANTAINE)
+        return
+    cible = DeltaTable.forPath(spark, commun.SILVER_QUARANTAINE)
+    schema = cible.toDF().schema
+    for champ in schema.fields:            # colonnes propres au chemin rapide (recu_le) : nulles ici
+        if champ.name not in q.columns:
+            q = q.withColumn(champ.name, F.lit(None).cast(champ.dataType))
+    q = q.select(*[c.name for c in schema.fields])
+    commun.reessayer(lambda: cible.alias("t").merge(
+        q.alias("n"), "t.source = n.source AND t.lclid <=> n.lclid AND t.creneau <=> n.creneau AND t.kwh <=> n.kwh")
+        .whenNotMatchedInsertAll().execute())
+
+
 def run(spark):
     if not commun.table_existe(spark, commun.SILVER_FOYERS):
         raise RuntimeError("Referentiel silver.foyers absent : le chemin rapide doit d'abord avoir traite le "
@@ -89,7 +106,7 @@ def run(spark):
                    .withColumn("motifs", F.expr(commun.expression_motifs_rejet()))
                    .withColumn("source", F.concat(F.lit("batch:"), "origine")).withColumn("lot", F.lit(run_id))
                    .drop("valide", "origine"))
-    quarantaine.write.format("delta").mode("append").option("mergeSchema", "true").save(commun.SILVER_QUARANTAINE)
+    ajouter_quarantaine(spark, quarantaine)
 
     # --- dedoublonnage (retransmissions) + pseudonymisation + consentement
     consent = (spark.read.format("delta").load(commun.SILVER_FOYERS).select("foyer_pseudo", "consentement_courbe"))

@@ -22,7 +22,7 @@ def supprimer(spark, chemin, condition):
     if not commun.table_existe(spark, chemin):
         return 0
     table = DeltaTable.forPath(spark, chemin)
-    table.delete(condition)
+    commun.reessayer(lambda: table.delete(condition))   # le chemin rapide ecrit peut-etre en meme temps
     metriques = table.history(1).select("operation", "operationMetrics").first()
     if metriques["operation"] != "DELETE":
         return 0
