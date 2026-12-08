@@ -84,6 +84,19 @@ def spark_session(nom, memoire_driver="1g", partitions=16, **options):
         # "row group" en memoire avant de l'ecrire. 32 Mo au lieu de 128 Mo, et 30 % du tas au plus pour l'ensemble.
         .config("spark.hadoop.parquet.block.size", str(32 * 1024 * 1024))
         .config("spark.hadoop.parquet.memory.pool.ratio", "0.3")
+        # Moteur qui tourne des jours : l'interface Spark garde par defaut 1 000 requetes SQL (avec leurs plans
+        # Delta, tres longs), 1 000 jobs et 100 000 taches en memoire. Chaque micro-batch et chaque controle
+        # Great Expectations en ajoute : on ne garde que l'historique recent.
+        .config("spark.sql.ui.retainedExecutions", "50")
+        .config("spark.sql.maxPlanStringLength", "20000")
+        .config("spark.ui.retainedJobs", "100")
+        .config("spark.ui.retainedStages", "100")
+        .config("spark.ui.retainedTasks", "5000")
+        .config("spark.ui.dagGraph.retainedRootRDDs", "100")
+        .config("spark.sql.streaming.ui.retainedQueries", "10")
+        .config("spark.sql.streaming.ui.retainedProgressUpdates", "50")
+        .config("spark.sql.streaming.numRecentProgressUpdates", "20")
+        .config("spark.cleaner.periodicGC.interval", "5min")
         .getOrCreate()
     )
     spark.sparkContext.setLogLevel("WARN")
