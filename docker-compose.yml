@@ -33,6 +33,39 @@ x-spark-volumes: &spark-volumes
   - ./gouvernance:/opt/projet/gouvernance:ro
   - ./connect:/opt/projet/connect:ro
 
+# Commun aux deux services Airflow (ordonnanceur et interface web)
+x-airflow: &airflow
+  image: apache/airflow:2.10.5-python3.12
+  user: "50000:0"
+  restart: unless-stopped
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    # memoire : une seule tache a la fois (les jobs passent tous par le meme moteur Spark), un seul processus
+    # de lecture des DAG, un seul worker web et pas de redemarrage tournant des workers (memoire doublee)
+    AIRFLOW__CORE__PARALLELISM: 1
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 1
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+    AIRFLOW__SCHEDULER__PARSING_PROCESSES: 1
+    AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: 30
+    AIRFLOW__WEBSERVER__WORKERS: 1
+    AIRFLOW__WEBSERVER__WORKER_REFRESH_BATCH_SIZE: 0
+    # machine chargee (job Spark en cours) : gunicorn peut mettre plus de 120 s a demarrer
+    AIRFLOW__WEBSERVER__WEB_SERVER_MASTER_TIMEOUT: 600
+    AIRFLOW__WEBSERVER__WEB_SERVER_WORKER_TIMEOUT: 600
+    AIRFLOW__WEBSERVER__SECRET_KEY: ${SUPERSET_SECRET_KEY}
+    AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
+    MOTEUR_SPARK_URL: http://spark:8765
+    LECTEUR_BI_PASSWORD: ${LECTEUR_BI_PASSWORD}       # porte qualite (lecture seule)
+    SUPERSET_URL: http://superset:8088
+    SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+    TZ: UTC
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./superset:/opt/airflow/superset:ro             # script de creation des tableaux de bord
+    - airflow-logs:/opt/airflow/logs                  # journaux des taches, lus par l'interface web
+
 services:
   # ---------------- Stockage operationnel + couche de service ----------------
   postgres:
@@ -169,44 +202,30 @@ services:
       start_period: 60s
     mem_limit: 512m
 
-  airflow:
-    image: apache/airflow:2.10.5-python3.12
-    container_name: energie-airflow
-    user: "50000:0"
-    environment:
-      AIRFLOW__CORE__EXECUTOR: LocalExecutor
-      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD}@postgres:5432/airflow
-      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
-      # memoire : une seule tache a la fois (les jobs passent tous par le meme moteur Spark), un seul processus
-      # de lecture des DAG, un seul worker web et pas de redemarrage tournant des workers (memoire doublee)
-      AIRFLOW__CORE__PARALLELISM: 1
-      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 1
-      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
-      AIRFLOW__SCHEDULER__PARSING_PROCESSES: 1
-      AIRFLOW__WEBSERVER__WORKERS: 1
-      AIRFLOW__WEBSERVER__WORKER_REFRESH_BATCH_SIZE: 0
-      AIRFLOW__WEBSERVER__SECRET_KEY: ${SUPERSET_SECRET_KEY}
-      AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: 30
-      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD}
-      MOTEUR_SPARK_URL: http://spark:8765
-      LECTEUR_BI_PASSWORD: ${LECTEUR_BI_PASSWORD}       # porte qualite (lecture seule)
-      SUPERSET_URL: http://superset:8088
-      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
-      TZ: UTC
-    command: ["bash", "-c", "airflow db migrate && (airflow users create --username admin --password \"$$AIRFLOW_ADMIN_PASSWORD\" --firstname Admin --lastname Projet --role Admin --email admin@example.org || true) && (airflow scheduler &) && exec airflow webserver"]
-    volumes:
-      - ./airflow/dags:/opt/airflow/dags
-      - ./superset:/opt/airflow/superset:ro             # script de creation des tableaux de bord
+  # Airflow en deux services (deploiement standard) : si l'interface web tombe (machine tres chargee),
+  # l'ordonnanceur et la tache en cours continuent ; chacun redemarre seul s'il s'arrete.
+  airflow-scheduler:
+    <<: *airflow
+    container_name: energie-airflow-scheduler
+    hostname: airflow-scheduler
+    command: ["bash", "-c", "airflow db migrate && (airflow users create --username admin --password \"$$AIRFLOW_ADMIN_PASSWORD\" --firstname Admin --lastname Projet --role Admin --email admin@example.org || true) && exec airflow scheduler"]
     # Le DAG n'est pas en pause a sa creation et catchup=False : Airflow lance une premiere execution des son
     # demarrage. On attend donc que les donnees soient initialisees et le moteur Spark pret (healthcheck /sante).
     depends_on:
       postgres: {condition: service_healthy}
       spark: {condition: service_healthy}
       mlflow: {condition: service_healthy}
+    # mesure : ~0,57 Go au repos (ordonnanceur, lecteur de DAG, executeur) + ~0,3 Go par tache en cours
+    mem_limit: 1g
+
+  airflow-webserver:
+    <<: *airflow
+    container_name: energie-airflow-web
+    command: ["bash", "-c", "airflow db check-migrations --migration-wait-timeout 600 && exec airflow webserver"]
+    depends_on:
+      postgres: {condition: service_healthy}
     ports: ["8080:8080"]
-    # mesure : ~0,97 Go au repos (8 processus Python : ordonnanceur, lecteur de DAG, executeur, interface web),
-    # + ~0,3 Go par tache en cours (superviseur + tache)
-    mem_limit: 1536m
+    mem_limit: 640m             # mesure : ~0,4 Go (commande webserver + maitre et worker gunicorn)
 
   # ---------------- Restitution ----------------
   superset:
@@ -248,3 +267,4 @@ volumes:
   kafkadata:
   lake:
   mlflow:
+  airflow-logs:
