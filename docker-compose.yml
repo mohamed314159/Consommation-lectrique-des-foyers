@@ -201,6 +201,10 @@ services:
       SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
       SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
       SERVER_WORKER_AMOUNT: 1
+      # gunicorn (worker gthread) ferme les connexions inactives au bout de 2 s par defaut ; le navigateur
+      # en reutilise parfois une a cet instant -> ERR_CONNECTION_RESET sur un fichier JS et tableau de bord
+      # bloque sur le logo de chargement. 0 = une connexion par requete, plus de course.
+      GUNICORN_KEEPALIVE: 0
     command: ["bash", "-c", "superset db upgrade && (superset fab create-admin --username admin --firstname Admin --lastname Projet --email admin@example.org --password \"$$SUPERSET_ADMIN_PASSWORD\" || true) && superset init && exec /usr/bin/run-server.sh"]
     depends_on:
       postgres: {condition: service_healthy}
