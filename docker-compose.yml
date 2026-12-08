@@ -20,6 +20,7 @@ x-spark-env: &spark-env
   NB_FICHIERS: ${NB_FICHIERS}
   JOURS_PAR_MINUTE: ${JOURS_PAR_MINUTE}
   TAUX_ERREURS: ${TAUX_ERREURS}
+  MALLOC_ARENA_MAX: "2"          # limite la fragmentation memoire de glibc (JVM et Python multithreades)
 
 x-spark-volumes: &spark-volumes
   - lake:/lake
@@ -103,6 +104,7 @@ services:
       postgres: {condition: service_healthy}
       connect: {condition: service_started}
     restart: "no"
+    healthcheck: {disable: true}
     mem_limit: 1400m
 
   # ---------------- Source temps reel : simulateur du systeme de telereleve ----------------
@@ -115,21 +117,31 @@ services:
     depends_on:
       init: {condition: service_completed_successfully}
     restart: unless-stopped
+    healthcheck: {disable: true}
     mem_limit: 256m
 
   # ---------------- Moteur Spark partage : chemin rapide (continu) + jobs batch (lances par Airflow) ----------------
   spark:
     image: energie-spark:1.0
     container_name: energie-spark
+    # 1 Go de tas ; memoire hors tas bornee pour rester sous la limite du conteneur ; arret net sur manque
+    # de memoire (Docker relance, le streaming reprend depuis ses checkpoints)
     command: ["spark-submit", "--master", "local[4]", "--driver-memory", "1g",
-              "--driver-java-options", "-XX:+ExitOnOutOfMemoryError", "/opt/projet/jobs/moteur.py"]
+              "--driver-java-options", "-XX:+ExitOnOutOfMemoryError -XX:MaxDirectMemorySize=256m -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1",
+              "/opt/projet/jobs/moteur.py"]
     environment: *spark-env
     volumes: *spark-volumes
     depends_on:
       init: {condition: service_completed_successfully}
     ports: ["4050:4040"]        # interface Spark (onglets Structured Streaming et pools FAIR)
     restart: unless-stopped
-    mem_limit: 2g
+    healthcheck:                # l'API du moteur repond : streaming lance, jobs batch acceptes
+      test: ["CMD", "curl", "-sf", "-m", "10", "http://localhost:8765/sante"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 120s
+    mem_limit: 2304m
 
   # ---------------- MLOps ----------------
   mlflow:
@@ -147,6 +159,12 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
     ports: ["5000:5000"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-m", "5", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
     mem_limit: 512m
 
   airflow:
