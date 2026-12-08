@@ -56,7 +56,8 @@ Mesures sur un PC de 8 Go (VM Docker de 3,7 Go), plateforme au repos après une 
 | Service | Mémoire | Limite |
 |---|---|---|
 | spark (chemin rapide + jobs batch) | 1,1 Go, jusqu'à 2,3 Go pendant le batch | 2,25 Go |
-| airflow (ordonnanceur + interface) | 0,97 Go, + ~0,3 Go par tâche en cours | 1,5 Go |
+| airflow-scheduler (ordonnanceur) | 0,57 Go, + ~0,3 Go par tâche en cours | 1 Go |
+| airflow-webserver (interface) | 0,4 Go | 640 Mo |
 | mlflow | 0,4 Go | 512 Mo |
 | superset | 0,37 Go | 768 Mo |
 | kafka + connect | 0,38 Go | 512 + 700 Mo |
