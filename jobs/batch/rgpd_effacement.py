@@ -79,6 +79,11 @@ def run(spark):
         "gold.profil_foyer": supprimer(spark, commun.GOLD_PROFIL, cible),
         "gold.segments_foyers": supprimer(spark, commun.GOLD_SEGMENTS, cible),
         "gold.alertes": supprimer(spark, commun.GOLD_ALERTES, cible),
+        "gold.features_prevision": supprimer(spark, commun.GOLD_FEATURES, cible),
+        "gold.previsions": supprimer(spark, commun.GOLD_PREVISIONS, cible),
+        # la quarantaine garde l'identifiant brut (pour corriger a la source) : effacee elle aussi
+        "silver.quarantaine": supprimer(spark, commun.SILVER_QUARANTAINE,
+                                        commun.col_pseudo(F.trim(F.col("lclid"))).isin(pseudos)),
     }
     for t, n in supprimees.items():
         log(f"  {t} : {n:,} ligne(s) supprimee(s)")
@@ -86,9 +91,9 @@ def run(spark):
     # 3. effacement physique. Tables ecrites seulement par le batch : tout de suite.
     #    Tables ecrites aussi par le streaming : apres 1 h (un VACUUM immediat pourrait casser une ecriture en cours).
     for chemin in (commun.BRONZE_FICHIERS, commun.SILVER_RELEVES, commun.GOLD_PROFIL, commun.GOLD_SEGMENTS,
-                   commun.BRONZE_FOYERS):
+                   commun.BRONZE_FOYERS, commun.GOLD_FEATURES, commun.GOLD_PREVISIONS):
         vacuum(spark, chemin, 0)
-    for chemin in (commun.BRONZE_FLUX, commun.SILVER_RELEVES_FLUX, commun.GOLD_ALERTES):
+    for chemin in (commun.BRONZE_FLUX, commun.SILVER_RELEVES_FLUX, commun.GOLD_ALERTES, commun.SILVER_QUARANTAINE):
         vacuum(spark, chemin, 1)
 
     # 4. registre des effacements + statut des demandes + alertes Grafana
