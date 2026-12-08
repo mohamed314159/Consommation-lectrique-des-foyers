@@ -14,7 +14,7 @@ API :
 """
 import importlib
 import json
-import sys
+import os
 import threading
 import time
 import traceback
@@ -97,10 +97,17 @@ if __name__ == "__main__":
     serveur = ThreadingHTTPServer(("0.0.0.0", 8765), Api)
     threading.Thread(target=serveur.serve_forever, daemon=True).start()
     log("API batch a l'ecoute sur le port 8765 (reseau Docker interne)")
-    # Si une requete de streaming s'arrete sur une erreur, on quitte : Docker relance le conteneur
+    # Si une requete de streaming s'arrete (ou si la JVM a disparu, cf. -XX:+ExitOnOutOfMemoryError), on quitte
+    # le processus sans attendre les autres threads : Docker relance le conteneur et le streaming reprend
+    # depuis ses checkpoints. sys.exit() ne suffit pas : il attend les threads non daemon (job batch, py4j).
     while True:
         time.sleep(30)
-        for q in requetes:
-            if not q.isActive:
+        try:
+            arretees = [q for q in requetes if not q.isActive]
+        except Exception as e:  # noqa: BLE001 - JVM injoignable
+            print(f"Moteur Spark injoignable ({e.__class__.__name__}) : arret pour redemarrage", flush=True)
+            os._exit(1)
+        if arretees:
+            for q in arretees:
                 log(f"La requete {q.name} s'est arretee : {q.exception()}")
-                sys.exit(1)
+            os._exit(1)

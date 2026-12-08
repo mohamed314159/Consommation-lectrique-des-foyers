@@ -121,7 +121,8 @@ services:
   spark:
     image: energie-spark:1.0
     container_name: energie-spark
-    command: ["spark-submit", "--master", "local[4]", "--driver-memory", "1g", "/opt/projet/jobs/moteur.py"]
+    command: ["spark-submit", "--master", "local[4]", "--driver-memory", "1g",
+              "--driver-java-options", "-XX:+ExitOnOutOfMemoryError", "/opt/projet/jobs/moteur.py"]
     environment: *spark-env
     volumes: *spark-volumes
     depends_on:
