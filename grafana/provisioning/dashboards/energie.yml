@@ -1,0 +1,10 @@
+# Tableaux de bord charges depuis des fichiers JSON (versionnes dans le depot)
+apiVersion: 1
+providers:
+  - name: energie
+    folder: Energie
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

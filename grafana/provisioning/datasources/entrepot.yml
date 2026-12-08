@@ -1,0 +1,17 @@
+# Source de donnees Grafana : l'entrepot Postgres, avec le compte lecteur_bi (lecture seule)
+apiVersion: 1
+datasources:
+  - name: Entrepot energie
+    uid: entrepot
+    type: grafana-postgresql-datasource
+    url: postgres:5432
+    user: lecteur_bi
+    isDefault: true
+    editable: false
+    jsonData:
+      database: entrepot
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+    secureJsonData:
+      password: ${LECTEUR_BI_PASSWORD}

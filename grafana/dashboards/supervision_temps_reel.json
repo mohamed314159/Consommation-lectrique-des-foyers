@@ -1,0 +1,646 @@
+{
+  "uid": "supervision-energie",
+  "title": "Supervision temps reel du reseau",
+  "tags": [
+    "energie",
+    "temps reel"
+  ],
+  "timezone": "utc",
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "time": {
+    "from": "2013-12-28T00:00:00.000Z",
+    "to": "2014-03-01T00:00:00.000Z"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Reseau electrique - temps simule (releves 2014 rejoues par le simulateur)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Dernier releve recu (temps simule)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT to_char(max(creneau), 'YYYY-MM-DD HH24:MI') AS \"dernier creneau\" FROM monitoring.conso_temps_reel",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Fraicheur des donnees",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT extract(epoch FROM now() - max(traite_le)) AS \"secondes depuis le dernier micro-batch\" FROM monitoring.flux_microbatch",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 60
+              },
+              {
+                "color": "red",
+                "value": 180
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "description": "Temps ecoule depuis le dernier micro-batch du chemin rapide (rouge : flux arrete)"
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Ecart moyen reel / prevu (24 dernieres heures simulees)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT avg(abs(ecart_pct)) AS \"ecart moyen\" FROM serving.v_reel_vs_prevu WHERE kwh_reel IS NOT NULL AND heure > (SELECT max(heure) FROM serving.v_reel_vs_prevu WHERE kwh_reel IS NOT NULL) - interval '24 hours'",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 20
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Alertes de consommation anormale (total)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT count(*) AS alertes FROM monitoring.alertes",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Charge du reseau en temps reel (kWh par demi-heure, tous les foyers)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT creneau AS time, kwh_total AS \"kWh\" FROM monitoring.conso_temps_reel WHERE $__timeFilter(creneau) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Reel et prevision du modele MLflow champion (kWh par heure)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT heure AS time, kwh_reel AS \"reel\", kwh_prevu AS \"prevu\" FROM serving.v_reel_vs_prevu WHERE $__timeFilter(heure) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Prevision a 7 jours calculee chaque nuit par le batch ; le reel arrive en continu"
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Vue de service Lambda : batch jusqu'au watermark, temps reel au-dela (kWh par heure)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT heure AS time, CASE WHEN source = 'batch' THEN kwh_total END AS \"couche batch\", CASE WHEN source = 'temps_reel' THEN kwh_total END AS \"couche temps reel\" FROM serving.v_conso_lambda WHERE $__timeFilter(heure) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kwatth",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "Chemin rapide - heure reelle (30 dernieres minutes)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Debit : releves traites par micro-batch",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT traite_le AS time, nb_lignes AS \"releves\" FROM monitoring.flux_microbatch WHERE requete = 'releves' AND $__timeFilter(traite_le) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "timeFrom": "30m"
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Latence moyenne releve -> lakehouse (s)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT traite_le AS time, latence_moy_s AS \"latence\" FROM monitoring.flux_microbatch WHERE requete = 'releves' AND $__timeFilter(traite_le) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 8,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "description": "Temps entre l'insertion du releve dans le SI et son ecriture dans Delta (CDC + Kafka + Spark)",
+      "timeFrom": "30m"
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Qualite : lignes ecartees par micro-batch",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT traite_le AS time, nb_quarantaine AS \"quarantaine\", nb_doublons AS \"doublons\", nb_sans_consentement AS \"sans consentement (agregat seul)\" FROM monitoring.flux_microbatch WHERE requete = 'releves' AND $__timeFilter(traite_le) ORDER BY 1",
+          "format": "time_series",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 16,
+        "y": 23,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "timeFrom": "30m"
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Dernieres alertes de consommation anormale",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT detectee_le AS \"detectee le\", foyer_pseudo AS foyer, creneau, round(kwh::numeric, 2) AS kwh, round(kwh_attendu::numeric, 2) AS \"kwh habituel\", round(ecart_sigma::numeric, 1) AS \"ecart (sigma)\" FROM monitoring.alertes ORDER BY detectee_le DESC LIMIT 20",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Dernieres modifications des fiches clients (CDC)",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "entrepot"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "entrepot"
+          },
+          "rawSql": "SELECT recu_le AS \"recu le\", operation, foyer_pseudo AS foyer, champ_modifie AS \"champ modifie\" FROM monitoring.evenements_cdc ORDER BY recu_le DESC LIMIT 20",
+          "format": "table",
+          "rawQuery": true,
+          "editorMode": "code"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "description": "Seul le NOM du champ modifie est affiche, jamais sa valeur (RGPD)"
+    }
+  ]
+}
